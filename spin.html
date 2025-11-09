@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Spinner Produk untuk Kelompok</title>
+<style>
+  :root{--bg:#f7fff9;--card:#ffffff;--accent:#0b6b5f;--muted:#667085;}
+  body{font-family:system-ui,Segoe UI,Roboto,Arial;background:linear-gradient(180deg,#e6fffa,#f7fff9);margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .wrap{width:100%;max-width:920px}
+  .card{background:var(--card);border-radius:12px;padding:18px;box-shadow:0 8px 30px rgba(3,10,18,0.06)}
+  h1{margin:0;font-size:20px;color:var(--accent)}
+  p.lead{color:var(--muted);margin:6px 0 14px}
+  .controls{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  textarea,input[type="number"]{width:100%;padding:10px;border-radius:8px;border:1px solid #e6eef0;font-size:14px;resize:vertical}
+  .col{flex:1;min-width:220px}
+  label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+  .row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+  button{background:var(--accent);color:#fff;border:0;padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+  button.secondary{background:#e6f6f3;color:var(--accent);border:1px solid #bfe9df}
+  .spinnerBox{height:160px;border-radius:12px;background:linear-gradient(180deg,#f0fffb,#ffffff);display:flex;align-items:center;justify-content:center;margin:12px 0;box-shadow:inset 0 2px 6px rgba(11,107,95,0.06)}
+  .spinLabel{font-size:26px;font-weight:700;color:var(--accent);transition:all .15s}
+  .assigned{margin-top:12px}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:8px;border-bottom:1px solid #eef5f2;text-align:left}
+  .tag{display:inline-block;padding:6px 8px;border-radius:999px;background:#f1f8f6;color:var(--muted);font-size:13px}
+  .small{font-size:13px;color:var(--muted)}
+  footer{margin-top:12px;color:var(--muted);font-size:13px}
+  @media (max-width:640px){ .controls{flex-direction:column} .row{flex-direction:column} }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" role="application" aria-label="Spinner Produk">
+      <h1>Spinner Produk untuk Kelompok</h1>
+      <p class="lead">Masukkan 5–10 nama produk (satu per baris), pilih jumlah kelompok, lalu tekan <strong>Spin</strong> untuk memberikan 1 produk ke masing-masing kelompok.</p>
+
+      <div class="controls">
+        <div class="col">
+          <label for="productList">Daftar Produk (satu per baris)</label>
+          <textarea id="productList" rows="8" placeholder="contoh: nasi&#10;susu&#10;roti&#10;pensil&#10;baju">nasi
+susu
+roti
+pensil
+baju
+telur
+ikan
+sayur
+sosis
+kue</textarea>
+          <div class="small" style="margin-top:8px">Boleh 5 sampai 10 produk. Produk tidak boleh sama.</div>
+        </div>
+
+        <div style="width:220px">
+          <label for="groups">Jumlah Kelompok</label>
+          <input id="groups" type="number" min="1" max="10" value="5" />
+          <div style="height:12px"></div>
+          <button id="spinBtn">Spin untuk Kelompok Berikutnya</button>
+          <button id="autoAssignBtn" class="secondary" style="margin-top:8px">Auto Assign Semua</button>
+          <button id="resetBtn" class="secondary" style="margin-top:8px">Reset</button>
+        </div>
+      </div>
+
+      <div class="spinnerBox" aria-live="polite">
+        <div style="text-align:center">
+          <div class="small">Kelompok saat ini</div>
+          <div class="spinLabel" id="currentGroupLabel">—</div>
+          <div style="height:8px"></div>
+          <div id="spinDisplay" style="font-size:28px;font-weight:700;color:#0b6b5f;min-height:36px">Tekan Spin</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">
+        <div style="flex:1;min-width:280px">
+          <div class="small">Status Penugasan</div>
+          <table id="assignTable" aria-live="polite">
+            <thead><tr><th>Kelompok</th><th>Produk</th></tr></thead>
+            <tbody id="assignBody"></tbody>
+          </table>
+        </div>
+        <div style="width:320px">
+          <div class="small">Daftar Sisa Produk</div>
+          <div id="remaining" style="background:#f7fffb;padding:10px;border-radius:8px;margin-top:6px;min-height:46px"></div>
+          <div style="height:10px"></div>
+          <div class="small">Informasi</div>
+          <div class="tag" id="infoTag">Belum dimulai</div>
+        </div>
+      </div>
+
+      <footer>Catatan: Jika jumlah kelompok lebih besar dari jumlah produk, spinner akan berhenti saat produk habis.</footer>
+    </div>
+  </div>
+
+<script>
+  const productListEl = document.getElementById('productList');
+  const groupsEl = document.getElementById('groups');
+  const spinBtn = document.getElementById('spinBtn');
+  const autoAssignBtn = document.getElementById('autoAssignBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const spinDisplay = document.getElementById('spinDisplay');
+  const currentGroupLabel = document.getElementById('currentGroupLabel');
+  const assignBody = document.getElementById('assignBody');
+  const remainingEl = document.getElementById('remaining');
+  const infoTag = document.getElementById('infoTag');
+
+  let products = [];
+  let remaining = [];
+  let assignments = []; // array index 0..groups-1
+  let currentGroup = 0;
+  let spinning = false;
+
+  function parseProducts(){
+    const lines = productListEl.value.split('\n').map(s=>s.trim()).filter(s=>s);
+    // unique
+    const uniq = [...new Set(lines)];
+    products = uniq;
+    return products;
+  }
+
+  function initState(){
+    parseProducts();
+    const groupCount = Math.max(1, Math.floor(Number(groupsEl.value) || 1));
+    assignments = Array(groupCount).fill(null);
+    remaining = [...products];
+    currentGroup = 0;
+    updateUI();
+  }
+
+  function updateUI(){
+    // table
+    assignBody.innerHTML = '';
+    for(let i=0;i<assignments.length;i++){
+      const tr = document.createElement('tr');
+      const td1 = document.createElement('td');
+      td1.textContent = 'Kelompok ' + (i+1);
+      const td2 = document.createElement('td');
+      td2.textContent = assignments[i] || '—';
+      tr.appendChild(td1); tr.appendChild(td2);
+      assignBody.appendChild(tr);
+    }
+    remainingEl.textContent = remaining.length ? remaining.join(', ') : 'Tidak ada (kosong)';
+    currentGroupLabel.textContent = currentGroup < assignments.length ? 'Kelompok ' + (currentGroup+1) : 'Selesai';
+    infoTag.textContent = `Produk: ${products.length} • Kelompok: ${assignments.length} • Sisa produk: ${remaining.length}`;
+    spinDisplay.style.opacity = '1';
+  }
+
+  function spinForCurrentGroup(){
+    if(spinning) return;
+    if(currentGroup >= assignments.length){
+      infoTag.textContent = 'Semua kelompok sudah diberi produk.';
+      return;
+    }
+    if(remaining.length === 0){
+      infoTag.textContent = 'Produk habis. Tidak bisa melakukan spin lagi.';
+      return;
+    }
+    spinning = true;
+    spinBtn.disabled = true;
+    autoAssignBtn.disabled = true;
+    // animation: show items rapidly then slow then pick one
+    const cycles = 28; // total ticks
+    let tick = 0;
+    let interval = 60; // ms, will increase
+    const chosenIndex = Math.floor(Math.random()*remaining.length);
+    const chosen = remaining[chosenIndex];
+
+    const spinner = setInterval(()=>{
+      // pick a random display each tick
+      const randomIndex = Math.floor(Math.random()*remaining.length);
+      spinDisplay.textContent = remaining[randomIndex];
+      tick++;
+      // slow down by increasing interval over time
+      if(tick === 10) { clearInterval(spinner); slowPhase(chosenIndex, 1); }
+    }, interval);
+
+    function slowPhase(targetIdx, step){
+      // step increases to slow further; use setTimeout chain
+      if(step > 5){
+        // finalize
+        finalizeChoice(remaining[targetIdx]);
+        return;
+      }
+      const cycles2 = 6 + step*2;
+      let c2 = 0;
+      const id2 = setInterval(()=>{
+        const idx = Math.floor(Math.random()*remaining.length);
+        spinDisplay.textContent = remaining[idx];
+        c2++;
+        if(c2 >= cycles2){
+          clearInterval(id2);
+          // next slow phase
+          setTimeout(()=> slowPhase(targetIdx, step+1), 80 + step*30);
+        }
+      }, 90 + step*20);
+    }
+
+    function finalizeChoice(choice){
+      // small highlight
+      spinDisplay.textContent = choice;
+      // assign
+      assignments[currentGroup] = choice;
+      // remove from remaining
+      remaining = remaining.filter(x=> x !== choice);
+      updateUI();
+      // advance
+      currentGroup++;
+      spinning = false;
+      spinBtn.disabled = false;
+      autoAssignBtn.disabled = false;
+      // if finished all groups, update label
+      if(currentGroup >= assignments.length){
+        currentGroupLabel.textContent = 'Selesai';
+        infoTag.textContent = 'Semua kelompok sudah diberi produk.';
+      } else {
+        currentGroupLabel.textContent = 'Kelompok ' + (currentGroup+1);
+      }
+    }
+  }
+
+  spinBtn.addEventListener('click', ()=>{
+    // initialize if not
+    if(assignments.length === 0) initState();
+    spinForCurrentGroup();
+  });
+
+  autoAssignBtn.addEventListener('click', ()=>{
+    // assign all remaining groups automatically (random unique)
+    initState();
+    // if products fewer than groups, will assign until products exhausted
+    while(currentGroup < assignments.length && remaining.length > 0){
+      // pick random
+      const idx = Math.floor(Math.random()*remaining.length);
+      const choice = remaining[idx];
+      assignments[currentGroup] = choice;
+      remaining.splice(idx,1);
+      currentGroup++;
+    }
+    updateUI();
+  });
+
+  resetBtn.addEventListener('click', ()=>{
+    // reset everything, keep product list
+    parseProducts();
+    assignments = Array(Math.max(1,Math.floor(Number(groupsEl.value)||1))).fill(null);
+    remaining = [...products];
+    currentGroup = 0;
+    updateUI();
+    spinDisplay.textContent = 'Tekan Spin';
+    infoTag.textContent = 'Direset';
+  });
+
+  // initialize on load
+  initState();
+
+  // if product list changed, auto reset to reflect
+  productListEl.addEventListener('change', initState);
+  groupsEl.addEventListener('change', initState);
+</script>
+</body>
+</html>
